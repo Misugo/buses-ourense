@@ -24,5 +24,11 @@ function proxS(D,l,a){const g=new Map;for(const[f,m]of[[M.suma(a.f,-1),a.m+1440]
 const grupos12=D=>{if(D._12)return D._12;const g=new Map;for(const r of D.rec)if(r.l==='12'){const k=r.o+'>'+r.d;g.has(k)?g.get(k).push(r):g.set(k,[r])}return D._12=[...g.values()].map(x=>x.sort((a,b)=>b.p.length-a.p.length))};
 const bon=s=>s.toLowerCase().replace(/(^|[\s(–.-])([a-zñáéíóú])/g,(a,b,c)=>b+c.toUpperCase()).replace(/\b(Do|Da|De|Dos|Das|E|A|O)\b/g,(x,_,i)=>i?x.toLowerCase():x);
 const populares=D=>[...['47','11','84','20'].map(id=>({n:D.paradas[id][0],la:D.paradas[id][1],lo:D.paradas[id][2]})),...['Xardíns das Burgas','Praza Maior','Campus Universitario de Ourense','Termas de Outariz'].flatMap(n=>D.lugares.filter(x=>x[0]===n).slice(-1)).map(([n,la,lo])=>({n,la,lo}))];
-G.Comun={COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
+// Paradas de un recorrido, de la i a la j, puestas sobre su trazo como en un plano de metro. Si el trazo queda a más de 30 m, se deja la posición real.
+const enTrazo=(D,r,k,g)=>{const p=D.paradas[r.p[k][0]],q=r.x[k]!=null&&g[r.x[k]];return q&&M.dist(p[1],p[2],q[0],q[1])<=30?[q[0],q[1]]:[p[1],p[2]]};
+function estaciones(D,r,i=0,j=r.p.length-1){const g=M.dec(r.g),o=[];for(let k=i;k<=j;k++){const id=r.p[k][0];if(id&&D.paradas[id])o.push({k,id,n:D.paradas[id][0],p:enTrazo(D,r,k,g)})}return o}
+// Paradas del mapa de todas las líneas: una vez cada una, con cuántas líneas pasan por ella
+function plano(D){if(D._pl)return D._pl;const n={},o=new Map;for(const r of D.rec)for(const p of r.p)if(p[0])(n[p[0]]??=new Set).add(r.l);
+ for(const l of Object.keys(D.nom))if(l!=='12')for(const e of estaciones(D,base(D,l,'ida')))if(!o.has(e.id))o.set(e.id,{id:e.id,n:e.n,p:e.p,ls:n[e.id].size});return D._pl=[...o.values()]}
+G.Comun={estaciones,plano,COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
 })(typeof window==='undefined'?globalThis:window);
