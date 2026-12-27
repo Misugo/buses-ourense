@@ -1,5 +1,5 @@
 // Mapa propio: las teselas de Ourense van dentro de la app. No se pide nada a servidores de mapas.
-const Mapa=(()=>{let map,listo,fallo=false,marcas=[],cola=null,ult=null,caja=null,alTocar=()=>{};
+const Mapa=(()=>{let esc=1,map,listo,fallo=false,marcas=[],cola=null,ult=null,caja=null,alTocar=()=>{};
 const $=s=>document.querySelector(s),oscuro=()=>matchMedia('(prefers-color-scheme:dark)').matches;
 const FC=f=>({type:'FeatureCollection',features:f}),LL=p=>[p[1],p[0]];
 function estilo(){const o=oscuro(),c=o?{t:'#1a2b36',v:'#1f3d35',u:'#20323e',e:'#2a3b48',a:'#0f4a6b',m:'#3b4e5a',p:'#546977',h:'#6d808c',b:'#101d26',x:'#e2eaee',xh:'#101d26',ed:'#283a46'}:{t:'#f3f2ee',v:'#cfe8c6',u:'#ecebe5',e:'#e9e4f0',a:'#a9d5ee',m:'#ffffff',p:'#ffffff',h:'#ffe3a1',b:'#d5d8d6',x:'#33403c',xh:'#ffffff',ed:'#e3e0d9'};
@@ -29,15 +29,17 @@ async function inicia(){if(listo)return listo;return listo=(async()=>{const[,bin
  map.on('styleimagemissing',e=>{if(!map.hasImage(e.id)){if(e.id==='fl')map.addImage('fl',flecha());}});
  map.on('zoomend',adornos);map.on('click',e=>{const q=(l,r)=>map.queryRenderedFeatures([[e.point.x-r,e.point.y-r],[e.point.x+r,e.point.y+r]],{layers:[l]})[0];const f=q('pts',16)||q('alt',14);if(f&&f.properties.id!=null)alTocar(f.layer.id,f.properties.id)});
  matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{map.setStyle(estilo());map.once('styledata',()=>pon(ult,true))});
- await new Promise(r=>map.loaded()?r():map.once('load',r));if(cola)pon(cola)})().catch(e=>{console.warn(e);fallo=true;$('#mapa').hidden=true})}
+ await new Promise(r=>map.loaded()?r():map.once('load',r));rotulos();if(cola)pon(cola)})().catch(e=>{console.warn(e);fallo=true;$('#mapa').hidden=true})}
 // puntos cada n píxeles a lo largo de un trazado, con su rumbo
 function reparte(g,px){const mpp=156543.03*Math.cos(42.34*Math.PI/180)/2**(map.getZoom()+1),paso=px*mpp,o=[];let falta=paso/2;for(let i=1;i<g.length;i++){const a=g[i-1],b=g[i],y=(b[0]-a[0])*111195,x=(b[1]-a[1])*82180,L=Math.hypot(x,y);let t=falta;while(t<=L){o.push({p:[a[0]+(b[0]-a[0])*t/L,a[1]+(b[1]-a[1])*t/L],b:Math.atan2(x,y)*180/Math.PI-90});t+=paso}falta=t-L}return o}
 function adornos(){if(!ult||!map.getSource('fle'))return;const F=(k,px)=>FC((ult.rut||[]).filter(x=>x.k===k&&x.g.length>1).flatMap(x=>reparte(x.g,px)).map(q=>({type:'Feature',properties:{b:q.b},geometry:{type:'Point',coordinates:LL(q.p)}})));map.getSource('fle').setData(F('bus',46));map.getSource('pas').setData(F('pie',11))}
-function encuadra(anim){if(!map||!caja)return;const b=new maplibregl.LngLatBounds();caja.forEach(p=>b.extend(LL(p)));map.resize();const h=$('#lienzo').clientHeight;map.fitBounds(b,{padding:{top:Math.min(56,h*.2),bottom:Math.min(84,h*.32),left:44,right:76},maxZoom:16.2,duration:anim&&!matchMedia('(prefers-reduced-motion:reduce)').matches?450:0})}
+function encuadra(anim){if(!map||!caja)return;const b=new maplibregl.LngLatBounds();caja.forEach(p=>b.extend(LL(p)));map.resize();const h=$('#lienzo').clientHeight;map.fitBounds(b,{padding:{top:Math.min(56,h*.2),bottom:Math.min(94*Math.max(.9,esc),h*.4),left:44,right:76},maxZoom:16.2,duration:anim&&!matchMedia('(prefers-reduced-motion:reduce)').matches?450:0})}
 // d={clave,alt:[{g,id,c,w}],rut:[{g,k,c}],pts:[{p,c,n,id,r,k}],marcas:[{p,t,le,id}],caja:[puntos]}
 function pon(d,mismo){if(!d)return;if(fallo){$('#mapa').hidden=true;return}cola=ult=d;if(!map||!map.isStyleLoaded()&&!map.getSource('rut')){inicia();return}
  const L=(a,f)=>FC(a.map(x=>({type:'Feature',properties:{id:x.id,c:x.c,k:x.k,w:x.w,n:x.n,r:x.r},geometry:f(x)}))),ln=x=>({type:'LineString',coordinates:x.g.map(LL)});
  map.getSource('alt').setData(L(d.alt||[],ln));map.getSource('rut').setData(L((d.rut||[]).filter(x=>x.g.length>1),ln));map.getSource('pts').setData(L(d.pts||[],x=>({type:'Point',coordinates:LL(x.p)})));
  const xs=(d.caja||[]).map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),lado=p=>{const f=(p[1]-x0)/(x1-x0||1);return f<.3?'bottom-left':f>.7?'bottom-right':'bottom'};marcas.forEach(m=>m.remove());marcas=(d.marcas||[]).map(m=>{const e=document.createElement(m.id!=null?'button':'div');e.className='mk'+(m.le?' le':'')+(m.fin?' fin':'');e.textContent=m.t;if(m.id!=null){e.setAttribute('aria-label','Parada '+m.t);e.onclick=v=>{v.stopPropagation();alTocar('pts',m.id)}}return new maplibregl.Marker({element:e,anchor:m.le?'center':lado(m.p),offset:m.le?[0,0]:[({'bottom-left':-14,'bottom-right':14})[lado(m.p)]||0,-10]}).setLngLat(LL(m.p)).addTo(map)});
  const nueva=!caja||pon.clave!==d.clave;caja=d.caja;if(nueva&&!mismo){encuadra(!!pon.clave);pon.clave=d.clave}else map.resize();adornos()}
-return{pon,encuadra,inicia,zoom:n=>map&&map.zoomTo(map.getZoom()+n),get fallo(){return fallo},toca:f=>alTocar=f,get map(){return map}}})();
+// tamaño de los rótulos del mapa
+function rotulos(){if(!map||!map.getLayer||!map.getLayer('nm'))return;const T={nm:14*esc,nM:['interpolate',['linear'],['zoom'],12.5,13*esc,16,16*esc],lug:['match',['get','kind'],'locality',19*esc,14*esc],ptx:14*esc};for(const k in T)map.setLayoutProperty(k,'text-size',T[k])}
+return{letra(k){esc=Math.max(.88,k);rotulos()},pon,encuadra,inicia,zoom:n=>map&&map.zoomTo(map.getZoom()+n),get fallo(){return fallo},toca:f=>alTocar=f,get map(){return map}}})();
