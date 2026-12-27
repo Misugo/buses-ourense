@@ -27,8 +27,22 @@ const populares=D=>[...['47','11','84','20'].map(id=>({n:D.paradas[id][0],la:D.p
 // Paradas de un recorrido, de la i a la j, puestas sobre su trazo como en un plano de metro. Si el trazo queda a más de 30 m, se deja la posición real.
 const enTrazo=(D,r,k,g)=>{const p=D.paradas[r.p[k][0]],q=r.x[k]!=null&&g[r.x[k]];return q&&M.dist(p[1],p[2],q[0],q[1])<=30?[q[0],q[1]]:[p[1],p[2]]};
 function estaciones(D,r,i=0,j=r.p.length-1){const g=M.dec(r.g),o=[];for(let k=i;k<=j;k++){const id=r.p[k][0];if(id&&D.paradas[id])o.push({k,id,n:D.paradas[id][0],p:enTrazo(D,r,k,g)})}return o}
+// camino a pie entre dos paradas, para dibujar un transbordo
+const apieEntre=(red,a,b)=>{const t=red&&red.desde(a[0],a[1],700);return t&&isFinite(red.metros(t,b[0],b[1]))?red.camino(t,b[0],b[1]):[a,b]};
 // Paradas del mapa de todas las líneas: una vez cada una, con cuántas líneas pasan por ella
 function plano(D){if(D._pl)return D._pl;const n={},o=new Map;for(const r of D.rec)for(const p of r.p)if(p[0])(n[p[0]]??=new Set).add(r.l);
  for(const l of Object.keys(D.nom))if(l!=='12')for(const e of estaciones(D,base(D,l,'ida')))if(!o.has(e.id))o.set(e.id,{id:e.id,n:e.n,p:e.p,ls:n[e.id].size});return D._pl=[...o.values()]}
-G.Comun={estaciones,plano,COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
+// Dónde debería ir, si es puntual, el bus que salió en t0: sobre el trazo, según el tiempo entre sus dos paradas. sig: próxima parada. null si no está en marcha o no se sabe
+function donde(D,r,t0,m){const e=m-t0,n=r.p.length;if(e<0||e>r.p[n-1][2])return null;let a=-1,b=-1;for(let k=0;k<n;k++)if(r.x[k]!=null){if(r.p[k][2]<=e)a=k;else{b=k;break}}
+ if(a<0||b<0&&a<n-1)return null;const g=M.dec(r.g),sig=r.p.findIndex(p=>p[2]>=e);if(b<0)return{p:[...g[r.x[a]]],sig};
+ const z=g.slice(r.x[a],r.x[b]+1),d=z.map((q,i)=>i?M.dist(z[i-1][0],z[i-1][1],q[0],q[1]):0);let q=d.reduce((x,y)=>x+y,0)*(e-r.p[a][2])/(r.p[b][2]-r.p[a][2]);
+ for(let i=1;i<z.length;i++){if(q<=d[i]&&d[i])return{p:[0,1].map(c=>z[i-1][c]+(z[i][c]-z[i-1][c])*q/d[i]),sig};q-=d[i]}return{p:[...z.at(-1)],sig}}
+// Buses que deberían estar en marcha: q={l,s} para una línea y sentido, o [{ri,t0,n}] para unos concretos
+function buses(D,q,f,m){if(Array.isArray(q))return q.flatMap(b=>{const x=donde(D,D.rec[b.ri],b.t0,m);return x?[{p:x.p,n:b.n}]:[]});
+ return(q.l==='12'?grupos12(D)[+q.s]:D.rec.filter(r=>r.l===q.l&&r.s===q.s)).flatMap(r=>M.salidas(D,r,f,m-r.p.at(-1)[2],m).flatMap(s=>{const x=donde(D,r,s.t,m);return x?[{p:x.p}]:[]}))}
+// frase con lo mismo, para quien no mire el mapa. cuando: 'ahora' o 'a las 10:00'
+function porDonde(D,t,m,cuando){const x=donde(D,t.r,t.t0,m);if(!x)return m<t.t0&&t.i?`Sale a las ${M.hora(t.t0)} de ${t.r.o}.`:'';const n=t.i-x.sig,q=t.r.p[x.sig];if(n<0)return'';
+ return`Si va puntual, ${cuando} está llegando a ${n?`${q[0]?D.paradas[q[0]][0]:bon(q[1])}, a ${n} ${n>1?'paradas':'parada'} de la tuya`:'tu parada'}.`}
+const enMarcha=n=>n?`${n>1?`Los ${n} buses amarillos del mapa están`:'El bus amarillo del mapa está'} donde ${n>1?'deberían':'debería'} ir si ${n>1?'son puntuales':'es puntual'}. No es un dato en directo.`:'No hay ningún bus en marcha en este sentido, según el horario.';
+G.Comun={donde,buses,porDonde,enMarcha,apieEntre,estaciones,plano,COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
 })(typeof window==='undefined'?globalThis:window);

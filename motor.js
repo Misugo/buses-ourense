@@ -39,20 +39,50 @@ function proximos(D,id,f,m,ventana=180){const o=[];for(const r of D.rec)r.p.forE
  const v=new Set;return o.sort((a,b)=>a.t-b.t).filter(x=>{const k=x.l+x.r.s+x.t;return v.has(k)?false:v.add(k)})}
 // paradas a las que se llega andando, con metros por calle si hay red
 function apie(D,red,la,lo,max){const t=red&&red.desde(la,lo,max+600);return{t,ps:cercanas(D,la,lo,max*1.3).map(p=>{const m=t?red.metros(t,p.la,p.lo):Infinity;return{...p,m:isFinite(m)?m:p.d*1.3,calle:isFinite(m)}}).filter(p=>p.m<=max).sort((a,b)=>a.m-b.m)}}
-function rutas(D,red,o,d,f,m,{max=1000,ventana=240}={}){
- const a=apie(D,red,o[0],o[1],max),z=apie(D,red,d[0],d[1],max),A=new Map(a.ps.map(p=>[p.id,p])),B=new Map(z.ps.map(p=>[p.id,p])),out=[];
+// Preferencias: cuántos minutos de espera vale un minuto andando al elegir paradas y combinaciones
+const MODOS={rapida:.6,andar:8,directa:.6},MARGEN=4,ESPERA=45; // margen mínimo y espera máxima en un transbordo
+// paradas a las que se puede cambiar desde otra, con metros por calle
+function vecinas(D,red,id){const c=D._v??=new Map,k=(red?'r':'')+id;if(c.has(k))return c.get(k);const[,la,lo]=D.paradas[id],t=red&&red.desde(la,lo,450);
+ const v=cercanas(D,la,lo,400).map(p=>{const m=p.id===id?0:t?red.metros(t,p.la,p.lo):Infinity;return{id:p.id,m:isFinite(m)?m:p.d*1.3}}).filter(p=>p.m<=400);c.set(k,v);return v}
+/** Viajes de o a d desde el minuto m: buses directos y con un transbordo, ordenados según modo (rapida, andar o directa).
+ Cada viaje: {tr:[tramos],wa,wt,wb,andar,sale,llega,trans}; cada tramo: {l,r,ri,i,j,t0,sube,baja,luego,nota,duda}. */
+function viajes(D,red,o,d,f,m,{max=1000,ventana=240,modo='rapida'}={}){
+ const a=apie(D,red,o[0],o[1],max),z=apie(D,red,d[0],d[1],max),A=new Map(a.ps.map(p=>[p.id,min(p.m)])),B=new Map(z.ps.map(p=>[p.id,min(p.m)])),K=MODOS[modo]??.6;
  const tl=red&&red.desde(o[0],o[1],9000);let mp=tl?red.metros(tl,d[0],d[1]):Infinity;if(!isFinite(mp))mp=dist(o[0],o[1],d[0],d[1])*1.3;const pie=min(mp);
+ const tramo=(ri,i,j,t)=>{const r=D.rec[ri];return{l:r.l,r,ri,i,j,t0:t,sube:Math.round(t+r.p[i][2]),baja:Math.round(t+r.p[j][2]),luego:[],nota:r.t,duda:r.p[i][3]==='d'||r.p[j][3]==='d'}};
+ const mejor=(g,k,v)=>{const x=g.get(k);if(!x)g.set(k,{v,todos:[v]});else{x.todos.push(v);if(modo==='andar'?v.c<x.v.c||v.c===x.v.c&&v.llega<x.v.llega:v.llega<x.v.llega||v.llega===x.v.llega&&(v.c<x.v.c||v.c===x.v.c&&v.sube>x.v.sube))x.v=v}};
+ const cierra=g=>[...g.values()].map(({v,todos})=>({...v,luego:[...new Set(todos.map(x=>x.sube))].filter(x=>x>v.sube).sort((p,q)=>p-q)}));
+ // directos: uno por línea y sentido, con sus salidas siguientes
+ const G=new Map;
  D.rec.forEach((r,ri)=>{const op=[];
-  r.p.forEach((q,i)=>{if(!A.has(q[0]))return;for(let j=i+1;j<r.p.length;j++){const b=r.p[j];if(B.has(b[0])){const wa=min(A.get(q[0]).m),wb=min(B.get(b[0]).m);if(wa+wb<pie)op.push({i,j,wa,wb,ta:q[2],tb:b[2]})}}});
+  r.p.forEach((q,i)=>{if(!A.has(q[0]))return;for(let j=i+1;j<r.p.length;j++)if(B.has(r.p[j][0])){const wa=A.get(q[0]),wb=B.get(r.p[j][0]);if(wa+wb<pie)op.push({i,j,wa,wb,ta:q[2],tb:r.p[j][2]})}});
   if(!op.length)return;const mx=Math.max(...op.map(x=>x.ta));
-  for(const s of salidas(D,r,f,m-mx,m+ventana)){let best=null;
-   for(const x of op){const sube=Math.round(s.t+x.ta);if(m+x.wa>sube)continue;const baja=Math.round(s.t+x.tb),llega=baja+x.wb,c=llega+.6*(x.wa+x.wb);if(!best||c<best.c)best={c,...x,sube,baja,llega}}
-   if(best)out.push({...best,l:r.l,r,ri,nota:r.t,sale:best.sube-best.wa,duda:r.p[best.i][3]==='d'||r.p[best.j][3]==='d'})}});
- out.sort((a,b)=>a.llega-b.llega||b.sube-a.sube);
- // una opción por línea y sentido, con sus salidas siguientes
- const g=new Map;for(const b of out){const k=b.l+b.r.s.slice(0,6);if(!g.has(k))g.set(k,{...b,luego:[]});else g.get(k).luego.push(b.sube)}
- return{pie,metros:Math.round(mp),buses:[...g.values()],to:tl||a.t,td:z.t}}
+  for(const s of salidas(D,r,f,m-mx,m+ventana)){let b=null;for(const x of op){const sube=Math.round(s.t+x.ta);if(m+x.wa>sube)continue;const llega=Math.round(s.t+x.tb)+x.wb,c=llega+K*(x.wa+x.wb);if(!b||c<b.c)b={...x,c,sube,llega,ri,t:s.t}}
+   if(b)mejor(G,r.l+r.s.slice(0,6),b)}});
+ let dir=cierra(G).map(b=>({tr:[{...tramo(b.ri,b.i,b.j,b.t),luego:b.luego}],wa:b.wa,wt:0,wb:b.wb,andar:b.wa+b.wb,sale:b.sube-b.wa,llega:b.llega,trans:0}));
+ // con un transbordo: de cada parada por la que pasa el primer bus, a las que tiene al lado
+ const T=new Map,fin=D.rec.map(r=>{const o=[];let b=null;for(let k=r.p.length-1;k>=0;k--){o[k]=b;const w=B.get(r.p[k][0]);if(w!=null){const c=r.p[k][2]+K*w;if(!b||c<b.c)b={j:k,wb:w,c}}}return o}),idx=new Map;
+ fin.forEach((x,ri)=>x.forEach((b,k)=>{const id=D.rec[ri].p[k][0];if(b&&id)(idx.get(id)||idx.set(id,[]).get(id)).push({ri,k,b})}));
+ const S=new Map,sal2=ri=>{if(!S.has(ri)){const r=D.rec[ri];S.set(ri,salidas(D,r,f,m-r.p.at(-1)[2],m+ventana+180).map(x=>x.t))}return S.get(ri)};
+ D.rec.forEach((r,ri)=>{const ini=r.p.findIndex(q=>A.has(q[0]));if(ini<0)return;const mx=Math.max(...r.p.filter(q=>A.has(q[0])).map(q=>q[2]));
+  for(const{t}of salidas(D,r,f,m-mx,m+ventana)){let q=null;
+   for(let j=ini;j<r.p.length;j++){const id=r.p[j][0];if(!id)continue;
+    if(q){const baja=Math.round(t+r.p[j][2]);
+     for(const v of vecinas(D,red,id)){const ps=idx.get(v.id);if(!ps)continue;const wt=v.m?min(v.m):0,listo=baja+wt+MARGEN;
+      for(const{ri:r2,k,b}of ps){const R=D.rec[r2];if(R.l===r.l||q.wa+wt+b.wb>=pie)continue;const h=sal2(r2),tk=R.p[k][2];let x=0,y=h.length;while(x<y){const c=(x+y)>>1;Math.round(h[c]+tk)>=listo?y=c:x=c+1}
+       if(x===h.length)continue;const sube2=Math.round(h[x]+tk);if(sube2-baja-wt>ESPERA)continue;const llega=Math.round(h[x]+R.p[b.j][2])+b.wb,andar=q.wa+wt+b.wb;
+       mejor(T,r.l+r.s.slice(0,6)+'>'+R.l+R.s.slice(0,6),{c:llega+K*andar+.01*wt,llega,andar,wa:q.wa,wt,wb:b.wb,sube:q.sube,u:[ri,q.i,j,t],w:[r2,k,b.j,h[x]]})}}}
+    const w=A.get(id);if(w!=null){const sube=Math.round(t+r.p[j][2]);if(m+w<=sube&&(!q||w<=q.wa))q={i:j,wa:w,sube}}}}});
+ let tra=cierra(T).map(b=>{const t1=tramo(...b.u),t2=tramo(...b.w);t1.luego=b.luego;t2.luego=[...new Set(D.rec.flatMap((R,x)=>R.l===t2.l&&R.s===t2.r.s?R.p.flatMap((p,k)=>p[0]===t2.r.p[t2.i][0]&&R.p.slice(k+1).some(e=>e[0]===t2.r.p[t2.j][0])?sal2(x).map(h=>Math.round(h+p[2])):[]):[]))].filter(x=>x>t2.sube).sort((p,q)=>p-q);
+  return{tr:[t1,t2],wa:b.wa,wt:b.wt,wb:b.wb,andar:b.andar,sale:b.sube-b.wa,llega:b.llega,trans:1}});
+ // un transbordo solo merece la pena si gana algo claro a los directos, y a los otros transbordos
+ const lp=m+pie,coste=x=>x.llega+K*x.andar;tra=tra.filter(t=>!dir.some(x=>modo==='andar'?coste(x)<=coste(t)+15:x.llega<=t.llega+4&&(x.sale>=t.sale-15||x.andar<=t.andar))&&(modo==='andar'||t.llega<lp||t.andar<=pie-15)); // ir a pie no es alternativa si es mucho rato
+ tra=tra.filter(t=>!tra.some(x=>x!==t&&x.llega<=t.llega&&x.andar<=t.andar&&x.sale>=t.sale&&(x.llega<t.llega||x.andar<t.andar||x.sale>t.sale||tra.indexOf(x)<tra.indexOf(t))));
+ const pr=(p,q)=>p.llega-q.llega||p.trans-q.trans||q.sale-p.sale,an=(p,q)=>coste(p)-coste(q)||pr(p,q);let vs;
+ if(modo==='andar')vs=[...dir,...tra].sort(an);
+ else{tra=tra.sort(pr).slice(0,5);vs=modo==='directa'?[...dir.sort(pr),...tra]:[...dir,...tra].sort(pr)}
+ return{pie,metros:Math.round(mp),viajes:vs,to:tl||a.t,td:z.t}}
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const hora=m=>{m=((Math.round(m)%1440)+1440)%1440;return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
-G.Motor={Red,dec,min,apie,paso:v=>PASO=v,dist,andar,madrid,suma,dsem,especial,servicios,tipoDia,salidas,cercanas,proximos,rutas,hora,norm};
+G.Motor={Red,dec,min,apie,paso:v=>PASO=v,dist,andar,madrid,suma,dsem,especial,servicios,tipoDia,salidas,cercanas,proximos,viajes,vecinas,MARGEN,hora,norm};
 })(typeof window==='undefined'?globalThis:window);
