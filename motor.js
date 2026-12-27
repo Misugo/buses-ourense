@@ -47,7 +47,9 @@ function vecinas(D,red,id){const c=D._v??=new Map,k=(red?'r':'')+id;if(c.has(k))
 /** Viajes de o a d desde el minuto m: buses directos y con un transbordo, ordenados según modo (rapida, andar o directa).
  Cada viaje: {tr:[tramos],wa,wt,wb,andar,sale,llega,trans}; cada tramo: {l,r,ri,i,j,t0,sube,baja,luego,nota,duda}. */
 function viajes(D,red,o,d,f,m,{max=1000,ventana=240,modo='rapida'}={}){
- const a=apie(D,red,o[0],o[1],max),z=apie(D,red,d[0],d[1],max),A=new Map(a.ps.map(p=>[p.id,min(p.m)])),B=new Map(z.ps.map(p=>[p.id,min(p.m)])),K=MODOS[modo]??.6;
+ const a=apie(D,red,o[0],o[1],max),z=apie(D,red,d[0],d[1],max),A=new Map(a.ps.map(p=>[p.id,min(p.m)])),B=new Map(z.ps.map(p=>[p.id,min(p.m)])),K=MODOS[modo]??.6,
+  // lo que pesa cada minuto dentro del bus al elegir dónde cambiar: sin esto se pasaría de largo y volvería atrás por andar un minuto menos
+  KB=modo==='andar'?1.2:.3;
  const tl=red&&red.desde(o[0],o[1],9000);let mp=tl?red.metros(tl,d[0],d[1]):Infinity;if(!isFinite(mp))mp=dist(o[0],o[1],d[0],d[1])*1.3;const pie=min(mp);
  const tramo=(ri,i,j,t)=>{const r=D.rec[ri];return{l:r.l,r,ri,i,j,t0:t,sube:Math.round(t+r.p[i][2]),baja:Math.round(t+r.p[j][2]),luego:[],nota:r.t,duda:r.p[i][3]==='d'||r.p[j][3]==='d'}};
  const mejor=(g,k,v)=>{const x=g.get(k);if(!x)g.set(k,{v,todos:[v]});else{x.todos.push(v);if(modo==='andar'?v.c<x.v.c||v.c===x.v.c&&v.llega<x.v.llega:v.llega<x.v.llega||v.llega===x.v.llega&&(v.c<x.v.c||v.c===x.v.c&&v.sube>x.v.sube))x.v=v}};
@@ -71,9 +73,12 @@ function viajes(D,red,o,d,f,m,{max=1000,ventana=240,modo='rapida'}={}){
      for(const v of vecinas(D,red,id)){const ps=idx.get(v.id);if(!ps)continue;const wt=v.m?min(v.m):0,listo=baja+wt+MARGEN;
       for(const{ri:r2,k,b}of ps){const R=D.rec[r2];if(R.l===r.l||q.wa+wt+b.wb>=pie)continue;const h=sal2(r2),tk=R.p[k][2];let x=0,y=h.length;while(x<y){const c=(x+y)>>1;Math.round(h[c]+tk)>=listo?y=c:x=c+1}
        if(x===h.length)continue;const sube2=Math.round(h[x]+tk);if(sube2-baja-wt>ESPERA)continue;const llega=Math.round(h[x]+R.p[b.j][2])+b.wb,andar=q.wa+wt+b.wb;
-       mejor(T,r.l+r.s.slice(0,6)+'>'+R.l+R.s.slice(0,6),{c:llega+K*andar+.01*wt,llega,andar,wa:q.wa,wt,wb:b.wb,sube:q.sube,u:[ri,q.i,j,t],w:[r2,k,b.j,h[x]]})}}}
+       mejor(T,r.l+r.s.slice(0,6)+'>'+R.l+R.s.slice(0,6),{c:llega+K*andar+KB*(r.p[j][2]-r.p[q.i][2]+R.p[b.j][2]-tk)-.1*q.sube,llega,andar,wa:q.wa,wt,wb:b.wb,sube:q.sube,u:[ri,q.i,j,t],w:[r2,k,b.j,h[x]]})}}}
     const w=A.get(id);if(w!=null){const sube=Math.round(t+r.p[j][2]);if(m+w<=sube&&(!q||w<=q.wa))q={i:j,wa:w,sube}}}}});
- let tra=cierra(T).map(b=>{const t1=tramo(...b.u),t2=tramo(...b.w);t1.luego=b.luego;t2.luego=[...new Set(D.rec.flatMap((R,x)=>R.l===t2.l&&R.s===t2.r.s?R.p.flatMap((p,k)=>p[0]===t2.r.p[t2.i][0]&&R.p.slice(k+1).some(e=>e[0]===t2.r.p[t2.j][0])?sal2(x).map(h=>Math.round(h+p[2])):[]):[]))].filter(x=>x>t2.sube).sort((p,q)=>p-q);
+ // elegidos los dos buses, el mejor sitio para cambiar entre ellos, aunque toque esperar más
+ const canje=b=>{const[ri,i,,t]=b.u,[r2,,j2,h]=b.w,p=D.rec[ri].p,z=D.rec[r2].p;let c=Infinity,o=b;for(let j=i+1;j<p.length;j++)if(p[j][0])for(const v of vecinas(D,red,p[j][0])){const wt=v.m?min(v.m):0;
+   for(let k=0;k<j2;k++){if(z[k][0]!==v.id||Math.round(h+z[k][2])-Math.round(t+p[j][2])-wt<MARGEN)continue;const x=K*wt+KB*(p[j][2]-z[k][2])+.01*wt;if(x<c-1e-9){c=x;o={...b,wt,andar:b.wa+wt+b.wb,u:[ri,i,j,t],w:[r2,k,j2,h]}}}}return o};
+ let tra=cierra(T).map(canje).map(b=>{const t1=tramo(...b.u),t2=tramo(...b.w);t1.luego=b.luego;t2.luego=[...new Set(D.rec.flatMap((R,x)=>R.l===t2.l&&R.s===t2.r.s?R.p.flatMap((p,k)=>p[0]===t2.r.p[t2.i][0]&&R.p.slice(k+1).some(e=>e[0]===t2.r.p[t2.j][0])?sal2(x).map(h=>Math.round(h+p[2])):[]):[]))].filter(x=>x>t2.sube).sort((p,q)=>p-q);
   return{tr:[t1,t2],wa:b.wa,wt:b.wt,wb:b.wb,andar:b.andar,sale:b.sube-b.wa,llega:b.llega,trans:1}});
  // un transbordo solo merece la pena si gana algo claro a los directos, y a los otros transbordos
  const lp=m+pie,coste=x=>x.llega+K*x.andar;tra=tra.filter(t=>!dir.some(x=>modo==='andar'?coste(x)<=coste(t)+15:x.llega<=t.llega+4&&(x.sale>=t.sale-15||x.andar<=t.andar))&&(modo==='andar'||t.llega<lp||t.andar<=pie-15)); // ir a pie no es alternativa si es mucho rato
