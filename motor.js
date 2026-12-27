@@ -53,10 +53,6 @@ function rutas(D,red,o,d,f,m,{max=1000,ventana=240}={}){
  const g=new Map;for(const b of out){const k=b.l+b.r.s.slice(0,6);if(!g.has(k))g.set(k,{...b,luego:[]});else g.get(k).luego.push(b.sube)}
  return{pie,metros:Math.round(mp),buses:[...g.values()],to:tl||a.t,td:z.t}}
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const VAC=new Set('rua calle de do da dos das del la el os as o a avenida avda av praza plaza parque r c'.split(' '));
-function buscar(D,q){const n=norm(q),w=n.split(' ').filter(x=>x);if(n.length<2)return[];const k=w.filter(x=>!VAC.has(x)),u=k.length?k:w;
- if(!D._i){D._i=D.lugares.map(x=>({n:x[0],la:x[1],lo:x[2],k:norm(x[0])}));const v=new Set;for(const[id,p]of Object.entries(D.paradas)){const t=norm(p[0]);if(v.has(t))continue;v.add(t);D._i.push({n:p[0],la:p[1],lo:p[2],k:t,parada:1})}}
- return D._i.map(x=>{const t=x.k.split(' ');if(!u.every(z=>t.some(y=>y.startsWith(z))))return null;const s=t.filter(y=>!VAC.has(y));let c=s.length-u.length+(x.parada?.6:0);if(!s[0]?.startsWith(u[0]))c+=1;if(w.length!==u.length&&!x.k.startsWith(w[0].slice(0,4)))c+=.3;return{...x,c}}).filter(Boolean).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n)).reduce((o,x)=>{const s=x.k.split(' ').filter(y=>!VAC.has(y)).join(' ');if(o.length<10&&!o.some(y=>y.s===s&&dist(x.la,x.lo,y.la,y.lo)<450))o.push({...x,s});return o},[])}
 const hora=m=>{m=((Math.round(m)%1440)+1440)%1440;return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
-G.Motor={Red,dec,min,apie,paso:v=>PASO=v,dist,andar,madrid,suma,dsem,especial,servicios,tipoDia,salidas,cercanas,proximos,rutas,buscar,hora,norm};
+G.Motor={Red,dec,min,apie,paso:v=>PASO=v,dist,andar,madrid,suma,dsem,especial,servicios,tipoDia,salidas,cercanas,proximos,rutas,hora,norm};
 })(typeof window==='undefined'?globalThis:window);
