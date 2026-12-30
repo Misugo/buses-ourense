@@ -32,7 +32,7 @@ const apieEntre=(red,a,b)=>{const t=red&&red.desde(a[0],a[1],700);return t&&isFi
 // Paradas del mapa de todas las líneas: una vez cada una, con cuántas líneas pasan por ella
 function plano(D){if(D._pl)return D._pl;const n={},o=new Map;for(const r of D.rec)for(const p of r.p)if(p[0])(n[p[0]]??=new Set).add(r.l);
  for(const l of Object.keys(D.nom))if(l!=='12')for(const e of estaciones(D,base(D,l,'ida')))if(!o.has(e.id))o.set(e.id,{id:e.id,n:e.n,p:e.p,ls:n[e.id].size});return D._pl=[...o.values()]}
-// Dónde debería ir, si es puntual, el bus que salió en t0: sobre el trazo, según el tiempo entre sus dos paradas. sig: próxima parada. null si no está en marcha o no se sabe
+// Lo más adelante que puede ir el bus que salió en t0: sobre el trazo, según el tiempo mínimo entre sus dos paradas. El de verdad nunca debería ir por delante. sig: próxima parada. null si no está en marcha o no se sabe
 function donde(D,r,t0,m){const e=m-t0,n=r.p.length;if(e<0||e>r.p[n-1][2])return null;let a=-1,b=-1;for(let k=0;k<n;k++)if(r.x[k]!=null){if(r.p[k][2]<=e)a=k;else{b=k;break}}
  if(a<0||b<0&&a<n-1)return null;const g=M.dec(r.g),sig=r.p.findIndex(p=>p[2]>=e);if(b<0)return{p:[...g[r.x[a]]],sig};
  const z=g.slice(r.x[a],r.x[b]+1),d=z.map((q,i)=>i?M.dist(z[i-1][0],z[i-1][1],q[0],q[1]):0);let q=d.reduce((x,y)=>x+y,0)*(e-r.p[a][2])/(r.p[b][2]-r.p[a][2]);
@@ -42,7 +42,7 @@ function buses(D,q,f,m){if(Array.isArray(q))return q.flatMap(b=>{const x=donde(D
  return(q.l==='12'?grupos12(D)[+q.s]:D.rec.filter(r=>r.l===q.l&&r.s===q.s)).flatMap(r=>M.salidas(D,r,f,m-r.p.at(-1)[2],m).flatMap(s=>{const x=donde(D,r,s.t,m);return x?[{p:x.p}]:[]}))}
 // frase con lo mismo, para quien no mire el mapa. cuando: 'ahora' o 'a las 10:00'
 function porDonde(D,t,m,cuando){const x=donde(D,t.r,t.t0,m);if(!x)return m<t.t0&&t.i?`Sale a las ${M.hora(t.t0)} de ${t.r.o}.`:'';const n=t.i-x.sig,q=t.r.p[x.sig];if(n<0)return'';
- return`Si va puntual, ${cuando} está llegando a ${n?`${q[0]?D.paradas[q[0]][0]:bon(q[1])}, a ${n} ${n>1?'paradas':'parada'} de la tuya`:'tu parada'}.`}
-const enMarcha=n=>n?`${n>1?`Los ${n} buses amarillos del mapa están`:'El bus amarillo del mapa está'} donde ${n>1?'deberían':'debería'} ir si ${n>1?'son puntuales':'es puntual'}. No es un dato en directo.`:'No hay ningún bus en marcha en este sentido, según el horario.';
+ return`Puede que ${cuando} esté llegando ya a ${n?`${q[0]?D.paradas[q[0]][0]:bon(q[1])}, a ${n} ${n>1?'paradas':'parada'} de la tuya`:'tu parada'}, o que venga algo más atrás.`}
+const enMarcha=n=>n?`${n>1?`Los ${n} buses amarillos del mapa marcan`:'El bus amarillo del mapa marca'} lo más adelantado que ${n>1?'pueden':'puede'} ir. ${n>1?'Los de verdad pueden':'El de verdad puede'} venir algo más atrás. No es un dato en directo.`:'No hay ningún bus en marcha en este sentido, según el horario.';
 G.Comun={donde,buses,porDonde,enMarcha,apieEntre,estaciones,plano,COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
 })(typeof window==='undefined'?globalThis:window);
