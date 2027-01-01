@@ -29,7 +29,8 @@ function madrid(d=new Date()){const p={};new Intl.DateTimeFormat('en-GB',{timeZo
 const suma=(f,n)=>{const d=new Date(f+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const dsem=f=>new Date(f+'T12:00:00Z').getUTCDay();
 const especial=f=>['12-24','12-25','12-31','01-01'].includes(f.slice(5));
-function servicios(D,f){const w=dsem(f),s=[w===0||D.festivos.includes(f)?'f':w===6?'s':'l'];if(w===5)s.push('nv');if(w===6)s.push('ns');return s}
+// Moucho (14A y 14B): viernes, sábados y vísperas de festivo. En las vísperas, el horario del viernes, que es el más corto: Avanza no dice cuál es
+function servicios(D,f){const w=dsem(f),s=[w===0||D.festivos.includes(f)?'f':w===6?'s':'l'];if(['12-24','12-31'].includes(f.slice(5)))s.push('nn');else if(w===6)s.push('ns');else if(w===5||D.festivos.includes(suma(f,1)))s.push('nv');return s}
 const tipoDia=(D,f)=>({f:dsem(f)===0?'domingo':'festivo',s:'sábado',l:'laborable'})[servicios(D,f)[0]];
 // Cada parada lleva dos tiempos desde la salida: p[2], lo más pronto que puede pasar (el que se enseña, para no perder el bus), y p[4], lo más tarde
 const pasa=(t,p)=>Math.floor(t+p[2]+1e-6),tarde=(t,p)=>Math.ceil(t+p[4]-1e-6);

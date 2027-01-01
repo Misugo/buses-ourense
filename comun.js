@@ -9,6 +9,8 @@ function hitos(D,r,i,n=3){const o=[],no=new Set([r.d.replace(/ \(.*/,''),(D.hito
 function sentido(D,id){if(CENTRO.has(id))return'';let c=0,s=0,n=0;for(const r of D.rec)r.p.forEach((p,i)=>{if(p[0]!==id||i===r.p.length-1)return;n++;const va=r.p.slice(i+1).some(x=>CENTRO.has(x[0])),ve=r.p.slice(0,i).some(x=>CENTRO.has(x[0]));if(va&&!ve)c++;else if(ve&&!va)s++});
  return n&&c===n?'al':n&&s===n?'del':''}
 // avisos de una línea que tocan el día f
+// el servicio nocturno se conoce por su nombre, no por el número
+const MOUCHO='Moucho Bus',noct=l=>/^14/.test(l),DIAS={l:'Laborables',s:'Sábados',f:'Festivos',nv:'Viernes y vísperas',ns:'Sábados',nn:'24 y 31 dic.'};
 const avisosLinea=(D,l,f)=>(D.avisos[l]||[]).filter(x=>!/31 de diciembre/.test(x[1])||f.slice(5)==='12-31');
 // avisos generales del día: [título, texto, lleva enlace]
 function avisosDia(D,a){const h=[],n=M.especial(a.f)||a.m<480&&M.especial(M.suma(a.f,-1));
@@ -44,5 +46,5 @@ function buses(D,q,f,m){if(Array.isArray(q))return q.flatMap(b=>{const x=donde(D
 function porDonde(D,t,m,cuando){const x=donde(D,t.r,t.t0,m);if(!x)return m<t.t0&&t.i?`Sale a las ${M.hora(t.t0)} de ${t.r.o}.`:'';const n=t.i-x.sig,q=t.r.p[x.sig];if(n<0)return'';
  return`Puede que ${cuando} esté llegando ya a ${n?`${q[0]?D.paradas[q[0]][0]:bon(q[1])}, a ${n} ${n>1?'paradas':'parada'} de la tuya`:'tu parada'}, o que venga algo más atrás.`}
 const enMarcha=n=>n?`${n>1?`Los ${n} buses amarillos del mapa marcan`:'El bus amarillo del mapa marca'} lo más adelantado que ${n>1?'pueden':'puede'} ir. ${n>1?'Los de verdad pueden':'El de verdad puede'} venir algo más atrás. No es un dato en directo.`:'No hay ningún bus en marcha en este sentido, según el horario.';
-G.Comun={donde,buses,porDonde,enMarcha,apieEntre,estaciones,plano,COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
+G.Comun={MOUCHO,noct,DIAS,donde,buses,porDonde,enMarcha,apieEntre,estaciones,plano,COL,col,CENTRO,hitos,sentido,avisosLinea,avisosDia,base,proxS,grupos12,bon,populares};
 })(typeof window==='undefined'?globalThis:window);
